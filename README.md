@@ -17,15 +17,29 @@ La [plantilla del Home](./Home-BlueTV.plantilla.json) proviene de la página gua
 En una instalación nueva, copia `.env.example` a `.env.local` y edítalo. En `BLUETV_IP` pon la IPv4 del equipo que ejecuta el agente. En `HIRMOS_HOST` pon el dominio de tu instancia de Hirmos, sin protocolo ni ruta. `HIRMOS_CARD_PORT` indica el puerto TCP de la tarjeta en la PC. Git excluye `.env.local`.
 
 1. Abre Hirmos en la PC y reproduce una canción. Si Cloudflare pide una verificación, complétala en el navegador.
-2. Desde una terminal del escritorio de esa PC, en la carpeta de este proyecto, ejecuta:
+2. Abre una terminal del escritorio de esa PC en la carpeta del proyecto. Comprueba con `node --version` que estás usando Node.js 24 (`v24.x`) y arranca el conector.
 
    ```bash
    bash probar-home.sh
    ```
 
-3. Si aparece una lista, elige la sesión por el artista y la canción. Deja esa terminal abierta mientras uses la tarjeta. En el S21+, abre PhoneBox. La tarjeta muestra el título, el avance y los botones anterior, reproducir/pausar y siguiente.
+3. Si aparece una lista, elige la sesión por el artista y la canción. Deja esa terminal abierta mientras uses la tarjeta. Si pulsas Ctrl+C, el conector se detiene. Para reanudarlo, vuelve a ejecutar el mismo comando en la PC. El S21+ conserva el emparejamiento. En el teléfono, abre PhoneBox. La tarjeta muestra el título, el avance y los botones anterior, reproducir/pausar y siguiente.
 
 El conector usa la sesión multimedia de Linux (MPRIS). Cuando Chrome publica una sesión compartida, otra pestaña que tome los controles multimedia puede aparecer en el panel. Si cierras el navegador y vuelves a abrirlo, reinicia el conector y selecciona la sesión nueva. La clave local se conserva entre arranques.
+
+### Si Hirmos muestra «Página no disponible»
+
+Si las métricas de BlueTV se actualizan y el conector de la PC ya indica **Reproductor conectado**, cierra PhoneBox en el S21+ y vuelve a abrirlo. Así recuperamos la tarjeta cuando el conector ya mostraba una canción en reproducción.
+
+Si algún componente está detenido, recupéralo en este orden:
+
+1. **BlueTV.** Si el panel indica **PC no conectada**, comprueba que el agente esté en marcha. Para iniciarlo manualmente, abre una terminal en BlueTV y ejecuta `cd ~/.local/share/PhoneBox/app && ./PhoneBoxAgent`. Deja abierta esa terminal mientras uses el agente.
+2. **PC de Hirmos.** Reproduce una canción y, si el conector está detenido, ejecuta `bash probar-home.sh` desde la carpeta del proyecto. Espera a que aparezca **Reproductor conectado**.
+3. **S21+.** Vuelve a abrir PhoneBox y comprueba que el título de la tarjeta coincide con la canción de la PC.
+
+### Cambiar el horario del reloj nocturno
+
+En el editor de PhoneBox de la PC, abre **General → Modo nocturno**. Con el modo activado, cambia **Desde** y **Hasta** y pulsa **Guardar**. La primera hora indica cuándo aparece el reloj tenue en el S21+ y la segunda cuándo vuelve el Home.
 
 ## Restaurar desde cero
 
