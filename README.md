@@ -12,30 +12,44 @@ La [plantilla del Home](./Home-BlueTV.plantilla.json) proviene de la página gua
 | PC Linux | Reproduce Hirmos en Chrome y sirve la tarjeta al teléfono | El conector detecta su IP por la ruta al servidor y escucha en el puerto que elijas para la tarjeta |
 | Galaxy S21+ | Muestra PhoneBox y envía los toques de la tarjeta | Wi-Fi de casa. El cable USB solo hizo falta para instalar el APK desde la PC |
 
-## Uso diario
+## Uso diario con el S21+ ya emparejado
 
-En una instalación nueva, copia `.env.example` a `.env.local` y edítalo. En `BLUETV_IP` pon la IPv4 del equipo que ejecuta el agente. En `HIRMOS_HOST` pon el dominio de tu instancia de Hirmos, sin protocolo ni ruta. `HIRMOS_CARD_PORT` indica el puerto TCP de la tarjeta en la PC. Git excluye `.env.local`.
+1. **BlueTV.** Si las métricas de CPU o red se actualizan en el teléfono, el agente ya está funcionando. Si tienes dudas tras un reinicio, ejecuta `ssh usuario@servidor 'pgrep -x PhoneBoxAgent'` desde la PC. Sustituye `usuario@servidor` por el usuario y la dirección que usas para entrar a BlueTV por SSH. Si aparece un número, pasa al paso 2. Si SSH conecta y el comando termina sin mostrar un número, arranca el agente así y deja esa terminal abierta.
 
-1. Abre Hirmos en la PC y reproduce una canción. Si Cloudflare pide una verificación, complétala en el navegador.
-2. Abre una terminal del escritorio de esa PC en la carpeta del proyecto. Comprueba con `node --version` que estás usando Node.js 24 (`v24.x`) y arranca el conector.
+   ```bash
+   ssh -t usuario@servidor 'cd ~/.local/share/PhoneBox/app && ./PhoneBoxAgent'
+   ```
+
+2. **PC donde suena Hirmos.** Abre Hirmos en Chrome, completa la verificación de Cloudflare si aparece y reproduce una canción. Abre otra terminal **en el escritorio de esa PC**, en la carpeta que contiene `probar-home.sh`. Comprueba que `node --version` muestra `v24.x`. Si el conector ya indica **Reproductor conectado**, pasa al teléfono. Para arrancarlo, ejecuta:
 
    ```bash
    bash probar-home.sh
    ```
 
-3. Si aparece una lista, elige la sesión por el artista y la canción. Deja esa terminal abierta mientras uses la tarjeta. Si pulsas Ctrl+C, el conector se detiene. Para reanudarlo, vuelve a ejecutar el mismo comando en la PC. El S21+ conserva el emparejamiento. En el teléfono, abre PhoneBox. La tarjeta muestra el título, el avance y los botones anterior, reproducir/pausar y siguiente.
+   Si aparece una lista de reproductores, elige el número que coincide con tu artista y canción. Espera **Reproductor conectado** y deja abierta esa terminal. Ctrl+C detiene el conector. Para reanudarlo, ejecuta el mismo comando.
 
-El conector usa la sesión multimedia de Linux (MPRIS). Cuando Chrome publica una sesión compartida, otra pestaña que tome los controles multimedia puede aparecer en el panel. Si cierras el navegador y vuelves a abrirlo, reinicia el conector y selecciona la sesión nueva. La clave local se conserva entre arranques.
+3. **S21+.** Conéctalo al Wi-Fi de casa y toca el icono **PhoneBox**. El Home debe mostrar las métricas de BlueTV y el mismo título que suena en la PC. Toca pausa en la tarjeta para comprobar que controla esa reproducción. El teléfono conserva el emparejamiento entre arranques.
 
-### Si Hirmos muestra «Página no disponible»
+### Abrir el editor desde la PC
 
-Si las métricas de BlueTV se actualizan y el conector de la PC ya indica **Reproductor conectado**, cierra PhoneBox en el S21+ y vuelve a abrirlo. Así recuperamos la tarjeta cuando el conector ya mostraba una canción en reproducción.
+Para cambiar el diseño, la ciudad o el horario, abre **Chrome en la PC** y pega esta dirección en la barra del navegador: <http://127.0.0.1:8765/>. Si aparece **PhoneBox Settings**, ya puedes editar. El teléfono funciona por Wi-Fi incluso con el editor cerrado.
 
-Si algún componente está detenido, recupéralo en este orden:
+Si la página no abre, comprueba que el agente de BlueTV está en marcha. Abre una terminal nueva **en la PC** e inicia el túnel con tu destino SSH de BlueTV:
 
-1. **BlueTV.** Si el panel indica **PC no conectada**, comprueba que el agente esté en marcha. Para iniciarlo manualmente, abre una terminal en BlueTV y ejecuta `cd ~/.local/share/PhoneBox/app && ./PhoneBoxAgent`. Deja abierta esa terminal mientras uses el agente.
-2. **PC de Hirmos.** Reproduce una canción y, si el conector está detenido, ejecuta `bash probar-home.sh` desde la carpeta del proyecto. Espera a que aparezca **Reproductor conectado**.
-3. **S21+.** Vuelve a abrir PhoneBox y comprueba que el título de la tarjeta coincide con la canción de la PC.
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 usuario@servidor
+```
+
+Cuando el túnel conecta, la terminal suele quedarse en silencio. Déjala abierta y **recarga la dirección en Chrome**. Si SSH dice `Address already in use`, prueba la dirección en Chrome por si ya tenías el túnel abierto. Si al cargarla SSH dice `channel … open failed: connect failed: Connection refused`, revisa el agente en BlueTV.
+
+### Si el Home o la tarjeta de Hirmos fallan
+
+| Qué ves | Qué hacer |
+|---|---|
+| **PC no conectada** y las métricas dejaron de actualizarse | Comprueba que el S21+ está en el Wi-Fi de casa y que el agente está en marcha en BlueTV. |
+| Las métricas funcionan y Hirmos dice **Página no disponible** | Si el conector de la PC indica **Reproductor conectado**, cierra PhoneBox en el S21+ y vuelve a abrirlo. Así recuperamos la tarjeta. Si el conector se detuvo, arráncalo primero. |
+| La tarjeta carga, pero muestra otra canción o queda esperando tras cerrar Chrome | Reproduce Hirmos en Chrome, detén el conector con Ctrl+C en su terminal y ejecuta `bash probar-home.sh`. Elige la canción correcta si aparece una lista. Chrome puede compartir la sesión multimedia de Linux (MPRIS) entre pestañas. |
+| Al arrancar el conector aparece `process.loadEnvFile is not a function` | Activa Node.js 24 en esa misma terminal. En nuestra PC está instalado en `$HOME/Install/node-24` y se activa con `export PATH="$HOME/Install/node-24/bin:$PATH"`. Comprueba que `node --version` muestra `v24.x` y vuelve a ejecutar `bash probar-home.sh`. |
 
 ### Cambiar el horario del reloj nocturno
 
@@ -44,6 +58,14 @@ En el editor de PhoneBox de la PC, abre **General → Modo nocturno**. Con el mo
 ## Restaurar desde cero
 
 Probado con PhoneBox **0.11.3**, Node.js 24 y Python 3 en Linux. En la PC hacen falta `node`, `/usr/bin/python3` con el módulo `dbus` (paquete `python3-dbus` en Ubuntu), `ip` (paquete `iproute2`), SSH y, para la instalación por USB, `adb`. BlueTV utiliza el controlador NVIDIA con `/usr/bin/nvidia-smi`.
+
+En la **PC donde vas a reproducir Hirmos**, abre la carpeta de este repositorio. Si necesitas descargarla, puedes usar `gh repo clone Rigo85/phonebox-bluetv` y luego `cd phonebox-bluetv`. En una copia nueva, ejecuta `cp .env.example .env.local` y edita `.env.local` con estos tres valores. Git excluye ese archivo.
+
+| Campo | Qué poner |
+|---|---|
+| `BLUETV_IP` | La IPv4 de BlueTV en tu red doméstica. |
+| `HIRMOS_HOST` | El dominio de tu instancia de Hirmos, sin protocolo ni ruta. |
+| `HIRMOS_CARD_PORT` | El puerto TCP donde la PC servirá la tarjeta al teléfono. |
 
 ### 1. Instalar el agente en BlueTV
 
@@ -55,13 +77,7 @@ scp ./setup.sh "${PB_SSH}:phonebox-setup-0.11.3.sh"
 ssh -t "$PB_SSH" 'bash ~/phonebox-setup-0.11.3.sh --version 0.11.3 --no-phone'
 ```
 
-Para abrir el editor desde la PC, ejecuta lo siguiente en la terminal donde definiste `PB_SSH` y deja el túnel abierto. Si ya lo tienes abierto, usa el existente.
-
-```bash
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 "$PB_SSH"
-```
-
-Abre el [editor local de PhoneBox](http://127.0.0.1:8765) en el navegador de la PC. El túnel es para editar. El S21+ se conecta directamente a BlueTV por Wi-Fi.
+Cuando el agente esté en marcha, sigue [Abrir el editor desde la PC](#abrir-el-editor-desde-la-pc). Usarás ese editor para emparejar el S21+ e importar la plantilla.
 
 ### 2. Instalar PhoneBox en el S21+
 
@@ -80,7 +96,7 @@ Abre el [editor local de PhoneBox](http://127.0.0.1:8765) en el navegador de la 
 
 ### 4. Recuperar el Home y conectar Hirmos
 
-1. En la PC, inicia Hirmos y ejecuta `bash probar-home.sh` como en **Uso diario**. El conector genera dos archivos en `~/.local/share/phonebox-hirmos/`:
+1. En la PC, inicia Hirmos y ejecuta `bash probar-home.sh` como en [Uso diario](#uso-diario-con-el-s21-ya-emparejado). El conector genera dos archivos en `~/.local/share/phonebox-hirmos/`:
 
    | Archivo local | Cuándo se usa |
    |---|---|
@@ -115,25 +131,14 @@ nvidia-smi -i 0 --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheade
    ```
 
    El comando busca la tarjeta conectada a la dirección de `Tarjeta.txt`, sustituye la dirección por el marcador local y descarta el antiguo HTML de muestra de esa tarjeta. Actualiza la única plantilla del proyecto. Las posiciones, los tamaños y las opciones de los widgets se conservan. Si añades otras integraciones, revisa sus opciones antes de compartir el archivo.
-3. Revisa el cambio de la plantilla y guárdalo en Git. El conector generará el próximo `Home-Hirmos.json` desde esa versión.
+3. Revisa `git diff -- Home-BlueTV.plantilla.json`. Comprueba que la tarjeta contiene `{{HIRMOS_URL_LOCAL}}` y que los cambios corresponden a tu diseño. Para guardar esa plantilla en el repositorio existente, desde la rama `main`:
 
-### Primer respaldo en GitHub
+   ```bash
+   git add -- Home-BlueTV.plantilla.json
+   git commit --only -m "Actualizar la plantilla del Home" -- Home-BlueTV.plantilla.json
+   git push origin main
+   ```
 
-Desde la carpeta del proyecto, inicializa el repositorio si es nuevo y añade los archivos de nuestra configuración:
+En nuestra PC, `git remote -v` muestra `git@github.com:Rigo85/phonebox-bluetv.git`. Si una copia antigua pide usuario y contraseña de GitHub al subir, puedes volver a usar tu clave SSH configurada con `git remote set-url origin git@github.com:Rigo85/phonebox-bluetv.git` y repetir `git push origin main`.
 
-```bash
-git init -b main
-git add .gitignore .env.example README.md Home-BlueTV.plantilla.json Home-Hirmos-vista.png Home-BlueTV-S21.png instalar-s21.sh probar-home.sh hirmos-home.cjs hirmos-mpris.py hirmos-card.html
-git diff --cached --stat
-git diff --cached -- Home-BlueTV.plantilla.json
-git commit -m "Respaldar el Home de BlueTV para el S21+"
-```
-
-Para publicar la configuración en un repositorio público propio llamado `phonebox-bluetv`, ejecuta con tu cuenta de GitHub CLI:
-
-```bash
-gh repo create phonebox-bluetv --public --source=. --remote=origin --push --description "Panel para Galaxy S21+ con PhoneBox, métricas de BlueTV y control remoto de Hirmos en Linux mediante MPRIS."
-gh repo edit --add-topic phonebox,android,homelab,dashboard,linux,mpris,nvidia,self-hosted
-```
-
-En los respaldos siguientes basta con revisar el diff, hacer commit de los cambios y ejecutar `git push`. La clave de control, el enlace de emparejamiento, los certificados y la configuración completa del agente se quedan en tus equipos. El conector genera su identidad local en el primer arranque. El S21+ y la PC intercambian metadatos y controles por HTTP en la red doméstica. El pronóstico de PhoneBox consulta Open-Meteo, el agente comprueba versiones en GitHub y el ping configurado en BlueTV mide la latencia a `1.1.1.1`. [Privacidad de PhoneBox](https://github.com/ersinkoc/phonebox/blob/v0.11.3/PRIVACY.md#connections-made-by-default)
+La clave de control, el enlace de emparejamiento, los certificados y la configuración completa del agente se quedan en tus equipos. El conector genera su identidad local en el primer arranque. El S21+ y la PC intercambian metadatos y controles por HTTP en la red doméstica. El pronóstico de PhoneBox consulta Open-Meteo, el agente comprueba versiones en GitHub y el ping configurado en BlueTV mide la latencia a `1.1.1.1`. [Privacidad de PhoneBox](https://github.com/ersinkoc/phonebox/blob/v0.11.3/PRIVACY.md#connections-made-by-default)
