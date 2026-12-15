@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hirmos</title>
+<style>
+* { box-sizing: border-box }
+html,body { height:100%; margin:0; overflow:hidden }
+body { color:#f1f1f2; background:#15151a; font:500 14px Roboto,system-ui,sans-serif; color-scheme:dark }
+main { height:100%; padding:clamp(9px,5vh,22px) clamp(12px,5vw,26px); display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; gap:clamp(4px,2vh,10px) }
+header,.times,.controls { display:flex; align-items:center; justify-content:space-between }
+header { color:#ffc65f; font-size:clamp(11px,5vh,16px); font-weight:700 }
+#status { color:#b7b6bb; font-weight:450; font-size:.9em; }
+article { align-self:center; min-width:0 }
+h1,p { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+h1 { font-size:clamp(16px,10vh,35px); line-height:1.22; font-weight:700 }
+p { color:#dbd7d1; font-size:clamp(12px,6vh,20px); line-height:1.4 }
+#album { color:#a5a2aa; font-size:clamp(10px,5vh,16px) }
+progress { display:block; width:100%; height:3px; appearance:none; border:0 }
+progress::-webkit-progress-bar { background:#3a3740; border-radius:3px }
+progress::-webkit-progress-value { background:#ffbf53; border-radius:3px }
+.times { color:#b6b2bc; font-size:clamp(10px,4.6vh,13px); margin-top:3px; font-variant-numeric:tabular-nums }
+.controls { justify-content:center; gap:clamp(10px,5vw,26px) }
+button { width:clamp(38px,20vh,62px); height:clamp(36px,18vh,57px); border:0; border-radius:100px; background:transparent; color:#eee; padding:0; display:grid; place-items:center; cursor:pointer; touch-action:manipulation }
+button:disabled { opacity:.38 }
+button:focus-visible { outline:2px solid white }
+#toggle { background:#ffc157; color:#1e1913 }
+svg { width:50%; height:50%; fill:currentColor }
+</style>
+<main>
+  <header>Hirmos <span id="status" role="status">Conectando…</span></header>
+  <article><h1 id="title">Esperando a Hirmos</h1><p id="artist"></p><p id="album"></p></article>
+  <section><progress id="progress" value="0" max="1" aria-label="Progreso de la canción"></progress><div class="times"><span id="elapsed">–:––</span><span id="duration"></span></div></section>
+  <div class="controls">
+    <button id="previous" aria-label="Anterior" disabled><svg viewBox="0 0 24 24"><path d="M5 5h3v14H5zm14 0v14L9 12z"/></svg></button>
+    <button id="toggle" aria-label="Reproducir" disabled><svg viewBox="0 0 24 24"><path id="glyph" d="M7 4v16l13-8z"/></svg></button>
+    <button id="next" aria-label="Siguiente" disabled><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM5 5l10 7-10 7z"/></svg></button>
+  </div>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const key = location.hash.slice(1);
+let state = null, busy = false, fetching = false, hint = '', hintUntil = 0;
+function time(ms) {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function render() {
+  const s = state;
+  el('status').textContent = Date.now() < hintUntil ? hint : (s?.statusText || 'Sin conexión');
+  el('title').textContent = s?.title || (s?.active ? 'Cargando canción…' : 'Esperando al reproductor');
+  el('artist').textContent = s?.artist || '';
+  el('album').textContent = s?.album || '';
+  const duration = s?.duration || 0;
+  const position = s?.position == null ? null : s.position + (s.playing && s.active ? Date.now() - s.received : 0);
+  el('progress').max = duration || 1;
+  el('progress').value = duration && position !== null ? Math.min(duration, position) : 0;
+  el('duration').textContent = duration ? time(duration) : '';
+  el('elapsed').textContent = position === null ? '–:––' : time(duration ? Math.min(duration,position) : position);
+  el('toggle').setAttribute('aria-label', s?.playing ? 'Pausar' : 'Reproducir');
+  el('glyph').setAttribute('d', s?.playing ? 'M5 4h5v16H5zm9 0h5v16h-5z' : 'M7 4v16l13-8z');
+  for (const button of document.querySelectorAll('button')) {
+    const action = button.id === 'toggle' ? (s?.playing ? 'pause' : 'play') : button.id;
+    button.disabled = busy || !s?.active || !s.actions.includes(action);
+  }
+}
+function api(path, body) {
+  return fetch(path, { method:body ? 'POST' : 'GET', cache:'no-store', credentials:'omit',
+    headers:{ Authorization:'Bearer ' + key, ...(body && {'Content-Type':'application/json'}) },
+    body:body && JSON.stringify(body), signal:AbortSignal.timeout(6500) });
+}
+async function refresh() {
+  if (fetching || busy) return;
+  fetching = true;
+  try {
+    const r = await api('/state');
+    if (!r.ok) throw Error();
+    state = { ...await r.json(), received:Date.now() };
+  } catch { state = null; }
+  finally { fetching = false; render(); }
+}
+async function control(action) {
+  if (!state?.active || busy) return;
+  busy = true; render();
+  try {
+    const r = await api('/control', { action, anchor:state.anchor });
+    if (!r.ok) { hint = r.status === 409 ? 'La sesión cambió' : 'Sin respuesta'; hintUntil = Date.now() + 3000; }
+  } catch { hint = 'Sin conexión'; hintUntil = Date.now() + 3000; }
+  finally { busy = false; await refresh(); render(); }
+}
+el('previous').onclick = () => control('previous');
+el('toggle').onclick = () => control(state?.playing ? 'pause' : 'play');
+el('next').onclick = () => control('next');
+refresh(); setInterval(refresh, 1800); setInterval(render, 500);
+</script></html>
